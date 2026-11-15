@@ -1,0 +1,38 @@
+# Cargo output; Cargo.lock is intentionally tracked.
+**/target/
+**/*.rs.bk
+
+# Local build/test artifacts and caches.
+*.log
+/build/
+/test-output/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editors and local environment/secrets.
+.cursor/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Downloaded packages and accidental object files.
+*.deb
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+*.a
+*.rlib
+
+# dist/<arch>/ is deliberately tracked: bundled installations and updates use it.

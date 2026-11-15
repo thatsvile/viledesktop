@@ -1,0 +1,9 @@
+build-essential
+pkgconf
+libwayland-dev
+libxkbcommon-dev
+libfontconfig-dev
+libfreetype-dev
+libdbus-1-dev
+libpango1.0-dev
+libcairo2-dev
