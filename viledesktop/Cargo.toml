@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["vile-protocol", "viledaemon", "vilebar", "vile", "vilecolors", "vilewall", "vileshot", "vilefox"]
+members = ["vile-protocol", "viledaemon", "vilebar", "vile", "vilecolors", "vilefolders", "vilewall", "vileshot", "vilefox"]
 
 [workspace.package]
 version = "0.1.0"

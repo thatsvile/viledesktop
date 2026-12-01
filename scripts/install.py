@@ -14,7 +14,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BINS = ('vile', 'viledaemon', 'vilebar', 'vilecolors', 'vilewall', 'vileshot', 'vilefox')
+BINS = ('vile', 'viledaemon', 'vilebar', 'vilecolors', 'vilefolders', 'vilewall', 'vileshot', 'vilefox')
 
 def file_sha256(path):
     with path.open('rb') as f:

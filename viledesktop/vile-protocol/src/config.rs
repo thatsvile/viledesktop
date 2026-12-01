@@ -26,6 +26,8 @@ pub struct Config {
     pub tray: TrayConfig,
     #[serde(default)]
     pub menu: MenuConfig,
+    #[serde(default)]
+    pub folders: FoldersConfig,
     /// Shell commands run after every successful colors apply (`export_palette`).
     /// Not run for wallpaper-only or `vile --refresh`. Each entry is `sh -c`.
     /// Used when the theme-specific list for the applied palette is empty.
@@ -45,6 +47,24 @@ pub struct Config {
     /// How `vile --update` refreshes viledesktop binaries in `~/.local/bin`.
     #[serde(default)]
     pub update_mode: UpdateMode,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FoldersConfig {
+    pub enabled: bool,
+    pub body: String,
+    pub tab: String,
+}
+
+impl Default for FoldersConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            body: "color6".into(),
+            tab: "color11".into(),
+        }
+    }
 }
 
 /// Strategy for `vile --update`.
@@ -94,6 +114,7 @@ impl Default for Config {
             notifications: NotificationConfig::default(),
             tray: TrayConfig::default(),
             menu: MenuConfig::default(),
+            folders: FoldersConfig::default(),
             colors_apply_commands: Vec::new(),
             colors_apply_commands_dark: Vec::new(),
             colors_apply_commands_light: Vec::new(),

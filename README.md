@@ -2,7 +2,7 @@
 
 Standalone source, bundled binaries, dependency installation, and updating for the Vile desktop suite on niri. This repository installs software. VileOS remains responsible for its dotfiles, initial palette, wallpaper, fonts, themes, GPU drivers, kernel, display-manager setup, and OS branding.
 
-The suite includes `vile`, `viledaemon`, `vilebar`, `vilecolors`, `vilewall`, `vileshot`, and `vilefox`. The original Rust workspace layout is retained under `viledesktop/`; amd64 binaries are under `dist/x86_64/`. The signed Vilefox extension and its other browser resources are embedded in the Vilefox executable.
+The suite includes `vile`, `viledaemon`, `vilebar`, `vilecolors`, `vilefolders`, `vilewall`, `vileshot`, and `vilefox`. The original Rust workspace layout is retained under `viledesktop/`; amd64 binaries are under `dist/x86_64/`. The signed Vilefox extension and its other browser resources are embedded in the Vilefox executable.
 
 ## Install
 
@@ -67,7 +67,7 @@ sudo bash scripts/install-dependencies.sh source
 ./viledesktop/pack-dist.sh
 ```
 
-The packer builds the locked workspace, copies all seven release binaries, and refreshes `VERSION`, `BUILT_AT`, and `SHA256SUMS`. It computes the version from the source/installer contents and works before the first Git commit. `--skip-build` packages an existing complete release build.
+The packer builds the locked workspace, copies all release binaries, and refreshes `VERSION`, `BUILT_AT`, and `SHA256SUMS`. It computes the version from the source/installer contents and works before the first Git commit. `--skip-build` packages an existing complete release build.
 
 `dist/` and `Cargo.lock` are intentionally tracked. Cargo targets, caches, test output, logs, and local secrets are ignored. Do not hand-edit binaries without refreshing the version and checksum manifest.
 
@@ -83,3 +83,19 @@ bash -n scripts/install-dependencies.sh
 Tests install into temporary homes, verify existing config preservation and deferred browser setup, and exercise checksum failure and rollback. They do not install host dependencies or change the user's real desktop.
 
 See [docs/VALIDATION.md](docs/VALIDATION.md) for the prepared checkout's checks and remaining integration work.
+
+## Wallpaper-colored folders
+
+Add this section to `~/.config/vile/config.json` to regenerate folder icons
+whenever VileColors applies a palette.
+
+```json
+"folders": { "enabled": true, "body": "color6", "tab": "color11" }
+```
+
+The default body slot matches the VileOS bar border. Both fills accept `color0` through `color15`, `background`, `foreground`, or
+`cursor`. Run `vilefolders apply` to render the current cached palette
+immediately, then select **VileFolders** in your desktop's icon-theme settings.
+The generated theme inherits other icons from Papirus and hicolor. VileColors
+records automatic rendering failures in `$XDG_CACHE_HOME/vile/vilefolders-error.log`
+(default `~/.cache/vile/vilefolders-error.log`).

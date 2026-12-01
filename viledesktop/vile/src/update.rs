@@ -16,6 +16,7 @@ const BINS: &[&str] = &[
     "viledaemon",
     "vilebar",
     "vilecolors",
+    "vilefolders",
     "vilewall",
     "vileshot",
     "vilefox",
@@ -271,6 +272,9 @@ fn update_source(repository: &str, branch: &str) -> Result<()> {
     let desktop = checkout.join("viledesktop");
     if !desktop.join("Cargo.toml").is_file() {
         bail!("viledesktop sources missing at {}", desktop.display());
+    }
+    if !desktop.join("vilefolders/Cargo.toml").is_file() {
+        bail!("desktop update source does not contain vilefolders");
     }
 
     let remote = git_stdout(&checkout, &["rev-parse", "--short=12", "HEAD"])?;

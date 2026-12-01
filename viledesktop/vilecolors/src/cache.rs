@@ -12,11 +12,33 @@ use vile_protocol::{color_cache_dir, expand_home_path, load_config, wal_compat_d
 
 pub fn export_palette(palette: &Palette) -> Result<()> {
     let cache = color_cache_dir();
+    let lock = vilefolders::lock_palette()?;
     write_cache(palette, &cache)?;
     link_wal_compat(&cache, &wal_compat_dir())?;
+    if let Ok(config) = load_config() {
+        if config.folders.enabled {
+            let outcome = vilefolders::apply(&config.folders, |slot| match slot {
+                "background" => Some(palette.background.as_str()),
+                "foreground" => Some(palette.foreground.as_str()),
+                "cursor" => Some(palette.cursor.as_str()),
+                _ => vilefolders::color_index(slot).map(|index| palette.colors[index].as_str()),
+            });
+            let error_log = cache.with_file_name("vilefolders-error.log");
+            if let Err(error) = outcome {
+                let warning = format!("vilefolders: {error:#}");
+                if !io::stderr().is_terminal() {
+                    eprintln!("{warning}");
+                }
+                let _ = fs::write(&error_log, format!("{warning}\n"));
+            } else {
+                let _ = fs::remove_file(&error_log);
+            }
+        }
+    }
     if let Ok(seq) = fs::read(cache.join("sequences")) {
         apply_sequences(&seq);
     }
+    drop(lock);
     run_colors_apply_commands(palette.theme);
     Ok(())
 }
@@ -31,10 +53,9 @@ fn theme_label(theme: Theme) -> &'static str {
 /// Run theme-resolved `colors_apply_commands*` after a successful colors export.
 /// Failures are logged only.
 ///
-/// Child stdout/stderr are discarded so chatty hooks (e.g. papirus-folders via
-/// vile-refresh) cannot corrupt an in-process colorlab / ratatui alternate screen.
+/// Child stdout/stderr are discarded to protect the Color Lab terminal.
 /// Commands are spawned in the background so colorlab is not blocked on
-/// `vile-refresh.sh` sleeps / papirus-folders / pkexec.
+/// `vile-refresh.sh` sleeps / pkexec.
 /// Each child gets `VILE_THEME=dark|light` from the applied palette Theme base.
 fn run_colors_apply_commands(theme: Theme) {
     let Ok(cfg) = load_config() else {
