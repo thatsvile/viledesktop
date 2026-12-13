@@ -4,6 +4,13 @@ Standalone source, bundled binaries, dependency installation, and updating for t
 
 The suite includes `vile`, `viledaemon`, `vilebar`, `vilecolors`, `vilefolders`, `vilewall`, `vileshot`, and `vilefox`. The original Rust workspace layout is retained under `viledesktop/`; amd64 binaries are under `dist/x86_64/`. The signed Vilefox extension and its other browser resources are embedded in the Vilefox executable.
 
+## Compositor selection
+
+Set `"wm": "vilewm"` in `~/.config/vile/config.json` to use VileWM's workspace
+socket for VileBar. The default is `"niri"`. Restart viledaemon after changing
+the setting. VileWall and VileBar use Wayland layer shell in either mode.
+In VileWM mode, viledaemon restores the saved wallpaper when it starts.
+
 ## Install
 
 On Debian 13 Trixie, from a readable checkout, with Python 3 available:

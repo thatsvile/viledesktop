@@ -11,7 +11,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::OwnedValue;
 
 use crate::notify::match_window;
-use niri_ipc::Window;
+use crate::wm::Window;
 
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const WATCHER_KDE: &str = "org.kde.StatusNotifierWatcher";
@@ -882,7 +882,7 @@ mod tests {
         wrap_index, ItemSpec, MenuPropSet, TrayItem, TraySession, TrayView,
     };
     use crate::notify::match_window;
-    use niri_ipc::{Window, WindowLayout};
+    use crate::wm::Window;
 
     fn item(title: &str, id: &str) -> TrayItem {
         TrayItem {
@@ -901,21 +901,11 @@ mod tests {
     fn win(id: u64, app_id: &str, pid: Option<i32>) -> Window {
         Window {
             id,
-            title: Some(app_id.into()),
             app_id: Some(app_id.into()),
             pid,
             workspace_id: Some(1),
             is_focused: false,
-            is_floating: false,
             is_urgent: false,
-            layout: WindowLayout {
-                pos_in_scrolling_layout: None,
-                tile_size: (0.0, 0.0),
-                window_size: (0, 0),
-                tile_pos_in_workspace_view: None,
-                window_offset_in_tile: (0.0, 0.0),
-            },
-            focus_timestamp: None,
         }
     }
 

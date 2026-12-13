@@ -6,6 +6,8 @@ mod niri;
 mod notify;
 mod sys;
 mod tray;
+mod vilewm;
+mod wm;
 
 use std::collections::HashMap;
 use std::os::fd::AsFd;
@@ -21,7 +23,7 @@ use calloop::generic::Generic;
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, Mode, PostAction, RegistrationToken};
 use log::{debug, info, warn};
-use niri_ipc::{Window, Workspace};
+use vile_protocol::config::WindowManager;
 use vile_protocol::{
     ensure_config_file, ensure_runtime_dir, load_config, load_wallpaper_state,
     sanitize_recipe_name, save_wallpaper_state, socket_path, write_json_line, BarToDaemon,
@@ -36,7 +38,8 @@ use crate::layout::{
     ModeKind, ModuleSpan,
 };
 use crate::menu::{spawn_menu_command, usable_items, MenuCenter, MenuSession};
-use crate::niri::{apply_event, occupied_workspace_ids, should_yield_grab, workspaces_for, Niri};
+use crate::niri::apply_event;
+use crate::wm::{occupied_workspace_ids, should_yield_grab, workspaces_for, Window, Wm, Workspace};
 use crate::notify::{
     match_window, spawn_server, InboxState, NotifyCenter, NotifyEvent, NotifyItem, ToastState,
 };
@@ -137,8 +140,8 @@ fn main() -> Result<()> {
         next_id: 1,
         sampler: SysSampler::default(),
         sys: SysSnapshot::default(),
-        niri: None,
-        niri_token: None,
+        wm: None,
+        dismiss_serial: None,
         workspaces: Vec::new(),
         windows: HashMap::new(),
         colors_tx,
@@ -156,7 +159,10 @@ fn main() -> Result<()> {
         started: Instant::now(),
     };
     daemon.sys = daemon.sampler.sample();
-    daemon.connect_niri();
+    daemon.connect_wm();
+    if daemon.config.wm == WindowManager::Vilewm && daemon.wallpaper.is_some() {
+        daemon.ensure_vilewall();
+    }
 
     info!("viledaemon ready");
     event_loop
@@ -253,8 +259,8 @@ struct Daemon {
     next_id: u64,
     sampler: SysSampler,
     sys: SysSnapshot,
-    niri: Option<Niri>,
-    niri_token: Option<RegistrationToken>,
+    wm: Option<Wm>,
+    dismiss_serial: Option<u64>,
     workspaces: Vec<Workspace>,
     windows: HashMap<u64, Window>,
     colors_tx: channel::Sender<ColorsJobResult>,
@@ -311,11 +317,11 @@ impl AsFd for ClientFd {
     }
 }
 
-struct NiriFd {
+struct WmFd {
     stream: UnixStream,
 }
 
-impl AsFd for NiriFd {
+impl AsFd for WmFd {
     fn as_fd(&self) -> std::os::fd::BorrowedFd<'_> {
         self.stream.as_fd()
     }
@@ -757,8 +763,8 @@ impl Daemon {
             return;
         };
         if self.windows.contains_key(&id) {
-            if let Some(niri) = self.niri.as_mut() {
-                niri.focus_window(id);
+            if let Some(wm) = self.wm.as_mut() {
+                wm.focus_window(id);
             }
         }
     }
@@ -1286,10 +1292,10 @@ impl Daemon {
         else {
             return;
         };
-        if let Some(niri) = self.niri.as_mut() {
-            niri.focus_workspace(&output, workspace_id);
+        if let Some(wm) = self.wm.as_mut() {
+            wm.focus_workspace(&output, workspace_id);
         } else {
-            warn!("niri unavailable; cannot focus workspace {workspace_id}");
+            warn!("{:?} unavailable; cannot focus workspace {workspace_id}", self.config.wm);
         }
     }
 
@@ -1310,8 +1316,8 @@ impl Daemon {
         let len = list.len() as i32;
         let next = (active as i32 + steps.signum()).rem_euclid(len) as usize;
         let workspace_id = list[next].id;
-        if let Some(niri) = self.niri.as_mut() {
-            niri.focus_workspace(&output, workspace_id);
+        if let Some(wm) = self.wm.as_mut() {
+            wm.focus_workspace(&output, workspace_id);
         }
     }
 
@@ -1412,8 +1418,8 @@ impl Daemon {
 
     fn tick(&mut self) {
         self.sys = self.sampler.sample();
-        if self.niri.is_none() {
-            self.connect_niri();
+        if self.wm.is_none() {
+            self.connect_wm();
         }
         self.broadcast_frames();
     }
@@ -1450,48 +1456,64 @@ impl Daemon {
             })
     }
 
-    fn connect_niri(&mut self) {
-        if self.niri.is_some() {
+    fn connect_wm(&mut self) {
+        if self.wm.is_some() {
             return;
         }
-        let Some((mut niri, stream)) = Niri::connect() else {
+        let Some((wm, stream, initial)) = Wm::connect(self.config.wm) else {
             return;
         };
-        if let Some((workspaces, windows)) = niri.refresh() {
-            self.workspaces = workspaces;
-            self.windows = windows.into_iter().map(|win| (win.id, win)).collect();
-        }
-        let token = match self.handle.insert_source(
-            Generic::new(NiriFd { stream }, Interest::READ, Mode::Level),
-            |_, fd, daemon| daemon.on_niri_readable(fd),
+        if let Err(err) = self.handle.insert_source(
+            Generic::new(WmFd { stream }, Interest::READ, Mode::Level),
+            |_, fd, daemon| daemon.on_wm_readable(fd),
         ) {
-            Ok(token) => token,
-            Err(err) => {
-                warn!("insert niri source failed: {err}");
-                return;
-            }
-        };
-        self.niri = Some(niri);
-        self.niri_token = Some(token);
-        info!("connected to niri");
+            warn!("insert compositor source failed: {err}");
+            return;
+        }
+        if let Some((workspaces, windows)) = initial {
+            self.workspaces = workspaces;
+            self.windows = windows;
+        }
+        self.wm = Some(wm);
+        info!("connected to {:?}", self.config.wm);
         self.broadcast_frames();
     }
 
-    fn on_niri_readable(&mut self, fd: &impl AsRef<NiriFd>) -> std::io::Result<PostAction> {
+    fn on_wm_readable(&mut self, fd: &impl AsRef<WmFd>) -> std::io::Result<PostAction> {
         let stream = &fd.as_ref().stream;
-        let Some(niri) = self.niri.as_mut() else {
+        let Some(wm) = self.wm.as_mut() else {
             return Ok(PostAction::Remove);
         };
-        let events = match niri.read_events(stream) {
-            Ok(events) => events,
-            Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => {
-                self.drop_niri(false);
-                return Ok(PostAction::Remove);
-            }
-            Err(err) => {
-                warn!("niri read error: {err}");
-                self.drop_niri(false);
-                return Ok(PostAction::Remove);
+        let events = match wm {
+            Wm::Niri(niri) => match niri.read_events(stream) {
+                Ok(events) => events,
+                Err(err) => return Ok(self.compositor_disconnected(err)),
+            },
+            Wm::Vilewm(vilewm) => {
+                let snapshot = match vilewm.read_latest(stream) {
+                    Ok(snapshot) => snapshot,
+                    Err(err) => return Ok(self.compositor_disconnected(err)),
+                };
+                if let Some(snapshot) = snapshot {
+                    let focus_changed = snapshot.focused_window != self.focused_window_id();
+                    let clicked_outside = self.dismiss_serial.replace(snapshot.dismiss_serial)
+                        .is_some_and(|previous| previous != snapshot.dismiss_serial);
+                    let focused_window = snapshot.focused_window;
+                    let (workspaces, windows) = snapshot.into_state();
+                    let changed = self.workspaces != workspaces || self.windows != windows;
+                    self.workspaces = workspaces;
+                    self.windows = windows;
+                    if clicked_outside && self.exclusive_prompt() {
+                        self.grab_window = focused_window;
+                        self.dismiss_exclusive_prompts();
+                    } else if focus_changed {
+                        self.on_window_focus_while_grab(focused_window);
+                    }
+                    if changed {
+                        self.broadcast_frames();
+                    }
+                }
+                return Ok(PostAction::Continue);
             }
         };
         let mut changed = false;
@@ -1520,15 +1542,16 @@ impl Daemon {
         Ok(PostAction::Continue)
     }
 
-    fn drop_niri(&mut self, remove_source: bool) {
-        self.niri = None;
-        let token = self.niri_token.take();
-        if remove_source {
-            if let Some(token) = token {
-                self.handle.remove(token);
-            }
+    fn compositor_disconnected(&mut self, err: std::io::Error) -> PostAction {
+        self.wm = None;
+        self.dismiss_serial = None;
+        if self.config.wm == WindowManager::Vilewm {
+            self.workspaces.clear();
+            self.windows.clear();
+            self.broadcast_frames();
         }
-        warn!("niri socket closed");
+        warn!("{:?} socket closed: {err}", self.config.wm);
+        PostAction::Remove
     }
 
     fn broadcast_frames(&mut self) {
@@ -2470,8 +2493,8 @@ impl Daemon {
             crate::tray::focus_tray_window(self.windows.values(), item, focused_ws)
         {
             self.grab_window = Some(window_id);
-            if let Some(niri) = self.niri.as_mut() {
-                niri.focus_window(window_id);
+            if let Some(wm) = self.wm.as_mut() {
+                wm.focus_window(window_id);
             }
         }
         self.close_tray(true);
@@ -2638,8 +2661,8 @@ impl Daemon {
         );
         if let Some(window_id) = window_id {
             self.grab_window = Some(window_id);
-            if let Some(niri) = self.niri.as_mut() {
-                niri.focus_window(window_id);
+            if let Some(wm) = self.wm.as_mut() {
+                wm.focus_window(window_id);
             }
             self.close_inbox(true);
         }

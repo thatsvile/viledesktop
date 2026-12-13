@@ -777,7 +777,8 @@ impl App {
                 return;
             }
         };
-        canvas.copy_from_slice(&self.surfaces[index].pixels);
+        // SCTK rounds the slot allocation up, while the pixel buffer uses the exact stride.
+        canvas[..needed].copy_from_slice(&self.surfaces[index].pixels);
 
         let layer = &self.surfaces[index].layer;
         let _ = layer.set_buffer_scale(scale);

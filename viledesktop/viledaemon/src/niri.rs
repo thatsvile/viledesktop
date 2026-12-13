@@ -1,11 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
 use log::{info, warn};
-use niri_ipc::{Action, Event, Request, Response, Window, Workspace, WorkspaceReferenceArg};
+use niri_ipc::{Action, Event, Request, Response, WorkspaceReferenceArg};
+
+use crate::wm::{Window, Workspace};
 
 pub struct Niri {
     actions: UnixStream,
@@ -49,7 +51,10 @@ impl Niri {
                 _ => None,
             })
             .unwrap_or_default();
-        Some((workspaces, windows))
+        Some((
+            workspaces.iter().map(Workspace::from).collect(),
+            windows.iter().map(Window::from).collect(),
+        ))
     }
 
     fn request<T>(
@@ -95,28 +100,6 @@ impl Niri {
     }
 }
 
-pub fn occupied_workspace_ids(windows: &HashMap<u64, Window>) -> HashSet<u64> {
-    windows
-        .values()
-        .filter_map(|win| win.workspace_id)
-        .collect()
-}
-
-pub fn workspaces_for<'a>(
-    state: &'a [Workspace],
-    output: &str,
-    occupied: &HashSet<u64>,
-) -> Vec<&'a Workspace> {
-    let mut list: Vec<&Workspace> = state
-        .iter()
-        .filter(|ws| {
-            ws.output.as_deref() == Some(output) && (ws.is_active || occupied.contains(&ws.id))
-        })
-        .collect();
-    list.sort_by_key(|ws| ws.idx);
-    list
-}
-
 pub fn apply_event(
     workspaces: &mut Vec<Workspace>,
     windows: &mut HashMap<u64, Window>,
@@ -126,7 +109,7 @@ pub fn apply_event(
         Event::WorkspacesChanged {
             workspaces: next, ..
         } => {
-            *workspaces = next.clone();
+            *workspaces = next.iter().map(Workspace::from).collect();
             true
         }
         Event::WorkspaceActivated { id, focused } => {
@@ -175,7 +158,7 @@ pub fn apply_event(
             false
         }
         Event::WindowsChanged { windows: next, .. } => {
-            *windows = next.iter().cloned().map(|win| (win.id, win)).collect();
+            *windows = next.iter().map(|win| (win.id, Window::from(win))).collect();
             true
         }
         Event::WindowOpenedOrChanged { window } => {
@@ -183,7 +166,7 @@ pub fn apply_event(
                 .get(&window.id)
                 .map(|old| old.workspace_id != window.workspace_id)
                 .unwrap_or(true);
-            windows.insert(window.id, window.clone());
+            windows.insert(window.id, Window::from(window));
             moved
         }
         Event::WindowClosed { id } => windows.remove(id).is_some(),
@@ -199,18 +182,6 @@ pub fn apply_event(
             changed
         }
         _ => false,
-    }
-}
-
-/// Whether a niri window-focus event means the user clicked away from an exclusive bar prompt.
-pub fn should_yield_grab(
-    grab_window: Option<u64>,
-    lost_window_focus: bool,
-    new_focus: Option<u64>,
-) -> bool {
-    match new_focus {
-        None => false,
-        Some(id) => lost_window_focus || grab_window != Some(id),
     }
 }
 
@@ -276,15 +247,15 @@ fn read_json<T: serde::de::DeserializeOwned>(stream: &mut UnixStream) -> io::Res
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_event, should_yield_grab, workspaces_for};
-    use niri_ipc::{Event, Workspace};
+    use super::apply_event;
+    use crate::wm::{should_yield_grab, workspaces_for, Workspace};
+    use niri_ipc::Event;
     use std::collections::{HashMap, HashSet};
 
-    fn ws(id: u64, idx: u8, output: &str, active: bool) -> Workspace {
+    fn ws(id: u64, idx: usize, output: &str, active: bool) -> Workspace {
         Workspace {
             id,
             idx,
-            name: None,
             output: Some(output.into()),
             is_urgent: false,
             is_active: active,

@@ -8,6 +8,8 @@ use crate::paths::color_cache_dir;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    #[serde(default)]
+    pub wm: WindowManager,
     #[serde(default = "default_mode_timeout_ms")]
     pub mode_timeout_ms: u64,
     #[serde(default = "default_terminal")]
@@ -102,9 +104,18 @@ fn default_terminal() -> String {
     "foot".into()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowManager {
+    #[default]
+    Niri,
+    Vilewm,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
+            wm: WindowManager::default(),
             mode_timeout_ms: default_mode_timeout_ms(),
             terminal: default_terminal(),
             bars: vec![BarConfig::default()],

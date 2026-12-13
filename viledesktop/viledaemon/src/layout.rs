@@ -1,14 +1,14 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use niri_ipc::Workspace;
+use crate::wm::Workspace;
 use vile_protocol::{
     display_width, fit_cells, pack_layout, pack_line, BarConfig, CellStyle, HwMetric, MeterStyle,
     NotificationSide,
 };
 
 use crate::apps::{command_remainder, AppsPrompt};
-use crate::niri::workspaces_for;
+use crate::wm::workspaces_for;
 use crate::sys::{Battery, Memory, SysSnapshot, Volume};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1044,7 +1044,7 @@ mod tests {
     use super::{compose_line, span_at, workspace_id_at, ModeKind};
     use crate::apps::AppsPrompt;
     use crate::sys::{Battery, Gpu, Memory, Swap, SysSnapshot, Volume};
-    use niri_ipc::Workspace;
+    use crate::wm::Workspace;
     use std::collections::HashSet;
     use std::time::Duration;
     use vile_protocol::{display_width, BarConfig};
@@ -1065,11 +1065,10 @@ mod tests {
         out
     }
 
-    fn ws(id: u64, idx: u8, output: &str, active: bool) -> Workspace {
+    fn ws(id: u64, idx: usize, output: &str, active: bool) -> Workspace {
         Workspace {
             id,
             idx,
-            name: None,
             output: Some(output.into()),
             is_urgent: false,
             is_active: active,

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use calloop::channel::Sender;
 use log::warn;
-use niri_ipc::Window;
+use crate::wm::Window;
 
 #[derive(Debug, Clone)]
 pub struct NotifyItem {
@@ -284,7 +284,7 @@ pub fn match_window<'a>(
 #[cfg(test)]
 mod tests {
     use super::{app_id_matches, match_window, InboxState, NotifyCenter, NotifyItem};
-    use niri_ipc::{Window, WindowLayout};
+    use crate::wm::Window;
 
     fn win(
         id: u64,
@@ -295,21 +295,11 @@ mod tests {
     ) -> Window {
         Window {
             id,
-            title: None,
             app_id: Some(app_id.into()),
             pid,
             workspace_id,
             is_focused: false,
-            is_floating: false,
             is_urgent: urgent,
-            layout: WindowLayout {
-                pos_in_scrolling_layout: None,
-                tile_size: (0.0, 0.0),
-                window_size: (0, 0),
-                tile_pos_in_workspace_view: None,
-                window_offset_in_tile: (0.0, 0.0),
-            },
-            focus_timestamp: None,
         }
     }
 
