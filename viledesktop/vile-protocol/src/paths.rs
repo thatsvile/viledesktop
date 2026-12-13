@@ -172,6 +172,20 @@ pub fn socket_path() -> PathBuf {
     runtime_dir().join("vile.sock")
 }
 
+pub fn vilewm_socket_path() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("VILEWM_SOCKET").filter(|path| !path.is_empty()) {
+        return Some(path.into());
+    }
+    let mut display = std::env::var_os("WAYLAND_DISPLAY")?;
+    display.push(".vilewm.sock");
+    let path = PathBuf::from(display);
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(path))
+    }
+}
+
 pub fn load_config() -> Result<Config> {
     let path = config_path();
     if !path.exists() {

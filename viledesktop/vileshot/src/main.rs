@@ -1,5 +1,6 @@
 mod niri;
 mod pixels;
+mod output;
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -64,7 +65,7 @@ fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let mode = parse_args(std::env::args().skip(1))?;
     let config = load_config()?;
-    let wanted = niri::pick_output_name()?;
+    let wanted = output::pick_output_name()?;
     info!("capturing output {wanted}");
 
     let conn = Connection::connect_to_env().context("connecting to Wayland")?;

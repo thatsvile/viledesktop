@@ -89,7 +89,7 @@ impl Snapshot {
 
 impl Vilewm {
     pub fn connect() -> io::Result<(Self, UnixStream)> {
-        let path = socket_path().ok_or_else(|| {
+        let path = vile_protocol::paths::vilewm_socket_path().ok_or_else(|| {
             io::Error::new(io::ErrorKind::NotFound, "VileWM socket path unavailable")
         })?;
         let mut stream = UnixStream::connect(&path)?;
@@ -149,19 +149,6 @@ impl Vilewm {
     }
 }
 
-fn socket_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("VILEWM_SOCKET").filter(|path| !path.is_empty()) {
-        return Some(path.into());
-    }
-    let mut display = std::env::var_os("WAYLAND_DISPLAY")?;
-    display.push(".vilewm.sock");
-    let path = PathBuf::from(display);
-    if path.is_absolute() {
-        Some(path)
-    } else {
-        Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(path))
-    }
-}
 
 #[cfg(test)]
 mod tests {
