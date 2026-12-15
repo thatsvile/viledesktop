@@ -16,17 +16,27 @@ pub fn shm_to_rgba(
     if width == 0 || height == 0 {
         bail!("empty screenshot");
     }
+    let bytes_per_pixel = match format {
+        wl_shm::Format::Bgr888 | wl_shm::Format::Rgb888 => 3,
+        _ => 4,
+    };
+    if (stride as usize) < width as usize * bytes_per_pixel {
+        bail!("screenshot stride is too short");
+    }
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
     for y in 0..height {
         let src_y = if y_invert { height - 1 - y } else { y };
         let src_row = src_y as usize * stride as usize;
         let dst_row = y as usize * width as usize * 4;
         for x in 0..width {
-            let i = src_row + x as usize * 4;
-            if i + 3 >= data.len() {
+            let i = src_row + x as usize * bytes_per_pixel;
+            if i + bytes_per_pixel > data.len() {
                 bail!("screenshot buffer is truncated");
             }
             let (r, g, b, a) = match format {
+                // Wayland names packed channels from high to low bits in little-endian words.
+                wl_shm::Format::Bgr888 => (data[i], data[i + 1], data[i + 2], 255),
+                wl_shm::Format::Rgb888 => (data[i + 2], data[i + 1], data[i], 255),
                 wl_shm::Format::Argb8888 | wl_shm::Format::Xrgb8888 => {
                     let b = data[i];
                     let g = data[i + 1];
@@ -233,6 +243,19 @@ mod tests {
     use image::Rgba;
     use std::path::PathBuf;
     use wayland_client::protocol::wl_shm;
+
+    #[test]
+    fn packed_24_bit_channels_and_row_padding() {
+        use wl_shm::Format::{Bgr888, Rgb888};
+        let data = [1, 2, 3, 4, 5, 6, 0, 0, 7, 8, 9, 10, 11, 12];
+        let img = shm_to_rgba(2, 2, 8, Bgr888, true, &data).unwrap();
+        assert_eq!(img.get_pixel(1, 0).0, [10, 11, 12, 255]);
+        assert_eq!(img.get_pixel(0, 1).0, [1, 2, 3, 255]);
+        let img = shm_to_rgba(2, 1, 6, Rgb888, false, &data[..6]).unwrap();
+        assert_eq!(img.get_pixel(1, 0).0, [6, 5, 4, 255]);
+        assert!(shm_to_rgba(2, 1, 6, Bgr888, false, &data[..5]).is_err());
+        assert!(shm_to_rgba(2, 1, 5, Rgb888, false, &data).is_err());
+    }
 
     #[test]
     fn converts_xrgb_and_flips() {
