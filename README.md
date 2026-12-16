@@ -11,6 +11,15 @@ socket for VileBar. The default is `"niri"`. Restart viledaemon after changing
 the setting. VileWall and VileBar use Wayland layer shell in either mode.
 In VileWM mode, viledaemon restores the saved wallpaper when it starts.
 
+## Vilebar text size
+
+Set `"font_size": 20` in each desired entry of `bars` in
+`~/.config/vile/config.json`, then restart Vilebar. The size is in logical
+pixels and follows display scaling. Changing `height` or `margin_vertical`
+keeps this size fixed. Vilebar centers the line and clips it if it exceeds
+the space between the margins. For a 20px line with 4px margins, allow at
+least 28px of height. Omit `font_size` or set it to zero for automatic sizing.
+
 ## Install
 
 On Debian 13 Trixie, from a readable checkout, with Python 3 available:

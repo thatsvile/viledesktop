@@ -3,6 +3,32 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 use vile_protocol::{ranges_overlap, BarEdges, CellStyle};
 
+/// All coordinates are physical buffer pixels. Keep the font metrics
+/// independent of the visible portion of a centered line.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextLine {
+    pub size: f32,
+    pub y: i32,
+    pub clip_top: i32,
+    pub clip_bottom: i32,
+}
+
+impl TextLine {
+    pub fn new(size: Option<u16>, top: u32, available: u32, scale: u32) -> Self {
+        let size = size.filter(|&n| n > 0).map(u32::from).unwrap_or(available);
+        let size = (size * scale) as i32;
+        let top = (top * scale) as i32;
+        let height = (available * scale) as i32;
+        let y = top + (height - size).div_euclid(2);
+        Self {
+            size: size as f32,
+            y,
+            clip_top: y.max(top),
+            clip_bottom: (y + size).min(top + height),
+        }
+    }
+}
+
 pub struct FontEngine {
     font_system: FontSystem,
     swash: SwashCache,
@@ -42,10 +68,9 @@ impl FontEngine {
         height: u32,
         text: &str,
         font: &str,
-        font_size: f32,
+        line: TextLine,
         cell_w: f32,
         origin_x: f32,
-        origin_y: f32,
         fg: u32,
         bg: u32,
         cells: &[CellStyle],
@@ -58,9 +83,10 @@ impl FontEngine {
         if dirty.is_empty() {
             return;
         }
-        let font_size = font_size.max(1.0);
-        let clip_y0 = origin_y.round().clamp(0.0, height as f32) as i32;
-        let clip_y1 = (origin_y + font_size).round().clamp(0.0, height as f32) as i32;
+        let font_size = line.size;
+        let origin_y = line.y as f32;
+        let clip_y0 = line.clip_top;
+        let clip_y1 = line.clip_bottom;
         if full {
             fill_argb(canvas, bg);
             for cell in cells {
@@ -676,5 +702,47 @@ mod tests {
         assert_eq!(pixel_alpha(&buf, 16, 0, 8), 0);
         assert_eq!(pixel_alpha(&buf, 16, 7, 8), 0);
         assert_eq!(pixel_alpha(&buf, 16, 8, 8), 255);
+    }
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::TextLine;
+
+    #[test]
+    fn automatic_size_follows_insets_and_explicit_size_stays_centered() {
+        let mut bar: vile_protocol::BarConfig =
+            serde_json::from_str(r#"{"name":"main","height":28,"margin_vertical":4}"#).unwrap();
+        let resolve = |bar: &vile_protocol::BarConfig, scale| {
+            let area = bar.text_insets(1920, bar.surface_height());
+            TextLine::new(bar.font_size, area.origin_y(), area.inner_height, scale)
+        };
+        assert_eq!(resolve(&bar, 1).size, 20.0);
+        bar.height = 36;
+        bar.margin_vertical = 5;
+        assert_eq!(resolve(&bar, 1).size, 26.0);
+        bar.font_size = Some(20);
+        assert_eq!(
+            resolve(&bar, 2),
+            TextLine {
+                size: 40.0,
+                y: 16,
+                clip_top: 16,
+                clip_bottom: 56
+            }
+        );
+    }
+
+    #[test]
+    fn oversized_line_clips_without_shrinking() {
+        assert_eq!(
+            TextLine::new(Some(20), 4, 13, 1),
+            TextLine {
+                size: 20.0,
+                y: 0,
+                clip_top: 4,
+                clip_bottom: 17
+            }
+        );
     }
 }

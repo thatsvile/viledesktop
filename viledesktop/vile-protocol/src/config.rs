@@ -445,6 +445,9 @@ pub struct BarConfig {
     pub corner_radius: u32,
     #[serde(default = "default_font")]
     pub font: String,
+    /// Logical pixels. Omit to fit the available height automatically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<u16>,
     /// Hex (`#rrggbb`) or a palette slot (`color4`, `background`, `foreground`).
     #[serde(default = "default_foreground")]
     pub foreground: String,
@@ -547,6 +550,7 @@ impl Default for BarConfig {
             border: 0,
             corner_radius: 0,
             font: default_font(),
+            font_size: None,
             foreground: default_foreground(),
             background: default_background(),
             background_opacity: default_background_opacity(),

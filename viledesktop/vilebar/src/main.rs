@@ -125,7 +125,7 @@ struct BarSurface {
     scale: u32,
     cell_w: f32,
     origin_x: f32,
-    origin_y: f32,
+    line: render::TextLine,
     cols: u32,
     last_col: Option<u32>,
     text: String,
@@ -240,7 +240,7 @@ impl App {
             scale,
             cell_w: 8.0,
             origin_x: 0.0,
-            origin_y: 0.0,
+            line: render::TextLine::default(),
             cols: 0,
             last_col: None,
             text: String::new(),
@@ -312,9 +312,20 @@ impl App {
         let insets = surface
             .bar
             .text_insets(surface.width, surface.height.max(1));
-        let font_size = (insets.inner_height.max(1) * scale) as f32;
+        let line = render::TextLine::new(
+            surface.bar.font_size,
+            insets.origin_y(),
+            insets.inner_height,
+            scale,
+        );
+        if line != surface.line && line.size > (line.clip_bottom - line.clip_top) as f32 {
+            warn!(
+                "bar {}: font_size exceeds available height of {} logical pixels, clipping text",
+                surface.bar.name, insets.inner_height
+            );
+        }
         let font = surface.bar.font.clone();
-        let cell_w_buffer = self.font.cell_width(&font, font_size, font_size);
+        let cell_w_buffer = self.font.cell_width(&font, line.size, line.size);
         let cell_w = cell_w_buffer / scale as f32;
         let inner_w = insets.inner_width as f32;
         let cols = if cell_w > 0.0 && inner_w > 0.0 {
@@ -323,15 +334,14 @@ impl App {
             0
         };
         let origin_x = insets.origin_x() as f32;
-        let origin_y = insets.origin_y() as f32;
         let surface = &mut self.surfaces[index];
         let layout_changed = surface.cell_w != cell_w
             || surface.cols != cols
             || surface.origin_x != origin_x
-            || surface.origin_y != origin_y;
+            || surface.line != line;
         surface.cell_w = cell_w;
         surface.origin_x = origin_x;
-        surface.origin_y = origin_y;
+        surface.line = line;
         surface.cols = cols;
         if layout_changed {
             surface.drawn_text.clear();
@@ -705,11 +715,10 @@ impl App {
         let bg = surface.bg;
         let cell_w = surface.cell_w * scale as f32;
         let origin_x = surface.origin_x * scale as f32;
-        let origin_y = surface.origin_y * scale as f32;
+        let line = surface.line;
         let insets = surface
             .bar
             .text_insets(surface.width, surface.height.max(1));
-        let font_size = (insets.inner_height.max(1) * scale) as f32;
         let size_changed = surface.pixels_w != buf_w
             || surface.pixels_h != buf_h
             || surface.pixels.len() != needed;
@@ -742,10 +751,9 @@ impl App {
             buf_h,
             &text,
             &font,
-            font_size,
+            line,
             cell_w,
             origin_x,
-            origin_y,
             fg,
             bg,
             &cells,
