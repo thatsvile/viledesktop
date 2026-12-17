@@ -131,6 +131,11 @@ menuseparator {
 .urlbarView .urlbarView-row:hover {
   border-radius: __RADIUS_PX__px !important;
 }
+/* VileWM provides window controls. Keep tab close buttons independent. */
+.titlebar-buttonbox-container,
+.titlebar-spacer {
+  display: none !important;
+}
 __COMPACT__
 __TAB_CLOSE__
 /* END VILEFOX */
