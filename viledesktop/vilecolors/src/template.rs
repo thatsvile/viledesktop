@@ -116,18 +116,6 @@ fn subst(
     Ok(out)
 }
 
-/// Vesktop clientTheme HSL from palette `background`, adjusted for Theme base.
-/// Hue/sat follow the background; L is forced into a dark (near-black) or light
-/// band so Discord does not flip to the wrong overall mode.
-fn vesktop_hsl(background: &Color, theme: crate::recipe::Theme) -> (i32, i32, i32) {
-    let (h, s, _) = background.hsl_parts();
-    match theme {
-        // Dark L ~16 keeps clientTheme near-black without crushing chrome to pure black.
-        crate::recipe::Theme::Dark => (h, s.clamp(12, 36), 16),
-        crate::recipe::Theme::Light => (h, s.clamp(10, 28), 72),
-    }
-}
-
 fn replace_var(
     inner: &str,
     palette: &Palette,
@@ -154,7 +142,7 @@ fn replace_var(
             .get("background")
             .cloned()
             .unwrap_or_else(|| Color::from_hex("#000000"));
-        let (h, s, l) = vesktop_hsl(&background, palette.theme);
+        let (h, s, l) = background.hsl_parts();
         return Ok(match mods.as_slice() {
             [] | ["hsl"] => format!("{h}, {s}%, {l}%"),
             ["h"] | ["hsl", "h"] => h.to_string(),
@@ -316,10 +304,7 @@ fn skip_name(name: &str) -> bool {
 /// When true, load `templates/{theme}/` first, then overlay base `templates/`
 /// files so same-name base entries override mode-specific ones; base-only
 /// names apply to both themes.
-pub fn collect_templates(
-    theme: Theme,
-    light_dark_mode: bool,
-) -> Result<BTreeMap<String, String>> {
+pub fn collect_templates(theme: Theme, light_dark_mode: bool) -> Result<BTreeMap<String, String>> {
     let mut map = BTreeMap::new();
     for (name, body) in builtin_templates() {
         map.insert(name.to_string(), body);
@@ -422,30 +407,42 @@ mod tests {
     }
 
     #[test]
-    fn vesktop_hsl_dark_is_near_black() {
+    fn vesktop_tracks_background_lightness_in_both_modes() {
         let mut p = pal();
-        p.theme = crate::recipe::Theme::Dark;
-        // Bright green background → hue kept, S clamped, L forced low.
-        p.background = "#00FF00".into();
-        let out = render(
-            "--theme-h: {vesktop.h}; --theme-s: {vesktop.s}%; --theme-l: {vesktop.l}%;",
-            &p,
-        )
-        .unwrap();
-        assert_eq!(out, "--theme-h: 120; --theme-s: 36%; --theme-l: 16%;");
+        for theme in [crate::recipe::Theme::Dark, crate::recipe::Theme::Light] {
+            p.theme = theme;
+            for (hex, lightness) in [
+                ("#000000", "0"),
+                ("#333333", "20"),
+                ("#EEEEEE", "93"),
+                ("#FFFFFF", "100"),
+            ] {
+                p.background = hex.into();
+                assert_eq!(render("{vesktop.l}", &p).unwrap(), lightness);
+                assert_eq!(render("{vesktop.s}", &p).unwrap(), "0");
+            }
+        }
     }
 
     #[test]
-    fn vesktop_hsl_light_is_bright() {
+    fn vesktop_matches_tinted_background() {
         let mut p = pal();
-        p.theme = crate::recipe::Theme::Light;
+        p.background = "#C1A4B9".into();
+        assert_eq!(
+            render("{vesktop.h} {vesktop.s} {vesktop.l}", &p).unwrap(),
+            "317 19 70"
+        );
+        assert_eq!(
+            render("{vesktop.hsl}", &p).unwrap(),
+            render("{background.hsl}", &p).unwrap()
+        );
+    }
+
+    #[test]
+    fn vesktop_preserves_saturated_colors() {
+        let mut p = pal();
         p.background = "#00FF00".into();
-        let out = render(
-            "--theme-h: {vesktop.h}; --theme-s: {vesktop.s}%; --theme-l: {vesktop.l}%;",
-            &p,
-        )
-        .unwrap();
-        assert_eq!(out, "--theme-h: 120; --theme-s: 28%; --theme-l: 72%;");
+        assert_eq!(render("{vesktop}", &p).unwrap(), "120, 100%, 50%");
     }
 
     #[test]
@@ -502,7 +499,10 @@ mod tests {
         fs::write(root.join("light").join("mode.txt"), "light-only").unwrap();
 
         let map = collect_templates_from(&root, Theme::Dark, false).unwrap();
-        assert_eq!(map.get("shared.txt").map(String::as_str), Some("base-shared"));
+        assert_eq!(
+            map.get("shared.txt").map(String::as_str),
+            Some("base-shared")
+        );
         assert!(!map.contains_key("mode.txt"));
         let _ = fs::remove_dir_all(root);
     }
@@ -517,7 +517,10 @@ mod tests {
         assert_eq!(dark.get("mode.txt").map(String::as_str), Some("dark-only"));
 
         let light = collect_templates_from(&root, Theme::Light, true).unwrap();
-        assert_eq!(light.get("mode.txt").map(String::as_str), Some("light-only"));
+        assert_eq!(
+            light.get("mode.txt").map(String::as_str),
+            Some("light-only")
+        );
         let _ = fs::remove_dir_all(root);
     }
 
